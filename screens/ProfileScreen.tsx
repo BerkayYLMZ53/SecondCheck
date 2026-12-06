@@ -37,10 +37,13 @@ interface SocialLink {
   icon: LucideIcon;
 }
 
+const PRIVACY_POLICY_URL = 'https://secondcheck.gen.tr/privacy.html';
+
 const SOCIAL_LINKS: readonly SocialLink[] = [
   { title: 'GitHub', label: '@BerkayYLMZ53', url: 'https://github.com/BerkayYLMZ53', icon: GithubIcon },
   { title: 'LinkedIn', label: 'Berkay Yılmaz', url: 'https://www.linkedin.com/in/berkay-yilmaz-253ab0292/', icon: LinkedinIcon },
   { title: 'Kişisel Web Sitesi', label: 'berkayylmz.com.tr', url: 'https://berkayylmz.com.tr', icon: Globe },
+  { title: 'Gizlilik Politikası', label: 'SecondCheck', url: PRIVACY_POLICY_URL, icon: ShieldCheck },
 ];
 
 const SOURCE_CODE_URL = 'https://github.com/BerkayYLMZ53/SecondCheck';

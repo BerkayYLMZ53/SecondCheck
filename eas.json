@@ -1,6 +1,7 @@
 {
   "cli": {
-    "version": ">= 12.0.0"
+    "version": ">= 12.0.0",
+    "appVersionSource": "remote"
   },
   "build": {
     "preview": {
@@ -8,7 +9,12 @@
         "buildType": "apk"
       }
     },
-    "production": {},
+    "production": {
+      "android": {
+        "buildType": "app-bundle",
+        "autoIncrement": true
+      }
+    },
     "android-stable": {
       "extends": "preview",
       "android": {

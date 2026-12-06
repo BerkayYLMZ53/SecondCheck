@@ -1,6 +1,7 @@
 import { File, Paths } from 'expo-file-system';
 import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
+import { Platform } from 'react-native';
 import type { CaptureReportSvg, ReportImageArtifact } from './reportImage.types';
 
 export async function prepareReportImage(_svg: string, width: number, height: number, filename: string, capture?: CaptureReportSvg): Promise<ReportImageArtifact> {
@@ -14,8 +15,11 @@ export async function prepareReportImage(_svg: string, width: number, height: nu
 }
 
 export async function saveReportImage(artifact: ReportImageArtifact): Promise<void> {
-  const permission = await requestPermissionsAsync(true, ['photo']);
-  if (!permission.granted) throw new Error('Görseli galeriye kaydetmek için fotoğraf ekleme izni gerekir. Paylaş seçeneğini de kullanabilirsiniz.');
+  // Android 10+ can insert an app-created image into MediaStore without gallery access.
+  if (Platform.OS !== 'android' || Number(Platform.Version) < 29) {
+    const permission = await requestPermissionsAsync(true, ['photo']);
+    if (!permission.granted) throw new Error('Görseli galeriye kaydetmek için fotoğraf ekleme izni gerekir. Paylaş seçeneğini de kullanabilirsiniz.');
+  }
   await Asset.create(artifact.uri);
 }
 

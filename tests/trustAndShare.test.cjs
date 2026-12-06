@@ -158,7 +158,9 @@ test('native PNG preparation writes base64, denied gallery permission is gracefu
     async write(base64, options) { writes.push([base64, options.encoding]); }
     async delete() {}
   }
+  const platform = { OS: 'ios', Version: '18.0' };
   const api = mockedModule('../utils/reportImage.ts', {
+    'react-native': { Platform: platform },
     'expo-file-system':{File,Paths:{cache:'file:///cache'}},
     'expo-media-library':{requestPermissionsAsync:async()=>({granted:false}),Asset:{create:async()=>{saved++;}}},
     'expo-sharing':{isAvailableAsync:async()=>false},
@@ -168,6 +170,12 @@ test('native PNG preparation writes base64, denied gallery permission is gracefu
   assert.match(image.uri, /report.png$/);
   await assert.rejects(()=>api.saveReportImage(image), /izni gerekir/);
   assert.equal(saved,0);
+  platform.OS = 'android';
+  platform.Version = 28;
+  await assert.rejects(() => api.saveReportImage(image), /izni gerekir/);
+  platform.Version = 29;
+  await api.saveReportImage(image);
+  assert.equal(saved, 1);
   await assert.rejects(()=>api.shareReportImage(image,''), /paylaşım kullanılamıyor/);
   await assert.rejects(()=>api.prepareReportImage('',1080,1080,'bad.png'), /hazır değil/);
 });

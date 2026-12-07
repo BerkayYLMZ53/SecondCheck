@@ -46,7 +46,7 @@
     "expo-status-bar": "~58.0.4",
     "expo-updates": "~58.0.21",
     "google-auth-library": "11.3.4",
-    "lucide-react-native": "^1.66.0",
+    "lucide-react-native": "^1.87.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",

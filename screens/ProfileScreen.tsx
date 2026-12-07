@@ -13,12 +13,13 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronRight, Globe, ShieldCheck, createLucideIcon } from 'lucide-react-native';
+import { ChevronRight, Globe, ShieldCheck, UserX, createLucideIcon } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import profileImage from '../assets/profile.png';
 import { useTheme, useThemedStyles } from '../context/ThemeContext';
 import ThemeToggle from '../components/ThemeToggle';
 import type { ThemeColors } from '../context/ThemeContext';
+import { estimateBillingEnabled } from '../services/estimateAccount';
 
 // Brand marks use Lucide's renderer; current Lucide releases omit brand exports.
 const GithubIcon = createLucideIcon('Github', [
@@ -44,6 +45,9 @@ const SOCIAL_LINKS: readonly SocialLink[] = [
   { title: 'LinkedIn', label: 'Berkay Yılmaz', url: 'https://www.linkedin.com/in/berkay-yilmaz-253ab0292/', icon: LinkedinIcon },
   { title: 'Kişisel Web Sitesi', label: 'berkayylmz.com.tr', url: 'https://berkayylmz.com.tr', icon: Globe },
   { title: 'Gizlilik Politikası', label: 'SecondCheck', url: PRIVACY_POLICY_URL, icon: ShieldCheck },
+  ...(estimateBillingEnabled ? [
+    { title: 'Tahmin Hesabını Sil', label: 'SecondCheck', url: 'https://www.secondcheck.gen.tr/estimate-account.html', icon: UserX },
+  ] : []),
 ];
 
 const SOURCE_CODE_URL = 'https://github.com/BerkayYLMZ53/SecondCheck';
@@ -146,7 +150,7 @@ export default function ProfileScreen({ navigation }: Props) {
         </View>
 
         <View style={styles.footer}>
-          <Text style={styles.version}>SecondCheck v1.0.0</Text>
+          <Text style={styles.version}>SecondCheck v1.1.0</Text>
           <Text style={styles.copyright}>© 2026 Berkay Yılmaz</Text>
           <Text style={styles.license}>Licensed under AGPLv3</Text>
           <View style={styles.licenseLinks}>

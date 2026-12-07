@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SecondCheck hesap silme</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.6; }
+    main { max-width: 34rem; padding: 2rem 1rem; margin: auto; }
+    label { display: block; font-weight: 600; margin-top: 1rem; }
+    input, button { font: inherit; padding: .55rem; max-width: 100%; }
+    button { margin-top: 1rem; }
+  </style>
+  <script src="/estimate-account.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>SecondCheck hesabınızı silin</h1>
+    <p>Tahmin geçmişiniz, kalan haklarınız ve SecondCheck hesabınıza bağlı satın alma kayıtları silinir. Cihazınıza kaydettiğiniz raporları ve ilanları uygulama veya cihaz ayarlarından silebilirsiniz.</p>
+    <p>Etkin Pro aboneliğinizi <a href="https://play.google.com/store/account/subscriptions?package=com.secondcheck.app">Google Play abonelikleri</a> sayfasından ayrıca iptal edin.</p>
+    <noscript><p>Doğrulama formu için JavaScript’i etkinleştirin veya uygulamadaki Tahmin hesabı ve paketler ekranını açın.</p></noscript>
+    <form id="start">
+      <label for="email">SecondCheck hesabınızın e-posta adresi</label>
+      <input id="email" type="email" autocomplete="email" maxlength="254" required>
+      <div><button>Kod gönder</button></div>
+    </form>
+    <form id="confirm" hidden>
+      <label for="code">E-postanızdaki doğrulama kodu</label>
+      <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" required>
+      <div><button>Hesabımı kalıcı olarak sil</button></div>
+    </form>
+    <p id="status" role="status"></p>
+    <a href="/privacy.html">Gizlilik politikası</a>
+  </main>
+</body>
+</html>

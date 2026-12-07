@@ -1,5 +1,6 @@
 import { getProductById } from '../data/devices';
 import type { Product } from '../types/product';
+import type { Estimate } from '../types/estimateBilling';
 import type {
   SavedItem,
   SaveListingInput,
@@ -26,12 +27,13 @@ export function savedValuationCondition(item: SavedItem): ValuationCondition {
 export function savedPriceDetails(item: SavedItem, product: Product) {
   const condition = savedValuationCondition(item);
   // Faulty devices require a repair quote; show the unadjusted market reference.
-  const fairPrice =
+  const snapshotFair = item.condition === 'faulty' ? undefined : item.estimateSnapshot?.fair;
+  const fairPrice = snapshotFair ?? (
     Math.round(
       product.fairPrice *
         (item.condition === 'faulty' ? 1 : CONDITION_FACTORS[condition]) *
         100,
-    ) / 100;
+    ) / 100);
   return {
     fairPrice,
     difference: Math.round((item.askedPrice - fairPrice) * 100) / 100,
@@ -43,6 +45,14 @@ export function savedPriceDetails(item: SavedItem, product: Product) {
 }
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function validEstimateSnapshot(value: unknown, askedPrice: number): value is Estimate {
+  if (!record(value) || !record(value.assessment) || value.askingPrice !== askedPrice) return false;
+  const { status, deltaPercentage, adviceText } = value.assessment;
+  return [value.min, value.fair, value.max, deltaPercentage].every((entry) =>
+    typeof entry === 'number' && Number.isFinite(entry))
+    && (status === 'bargain' || status === 'fair' || status === 'overpriced')
+    && typeof adviceText === 'string';
 }
 function validFields(
   value: unknown,
@@ -95,6 +105,9 @@ export function decodeSavedListings(raw: string | null): {
       date: value.date,
       ...(value.valuationCondition
         ? { valuationCondition: value.valuationCondition }
+        : {}),
+      ...(validEstimateSnapshot(value.estimateSnapshot, value.askedPrice)
+        ? { estimateSnapshot: value.estimateSnapshot }
         : {}),
     });
   }

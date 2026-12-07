@@ -41,7 +41,10 @@ import SkeletonCard from '../components/SkeletonCard';
 import { triggerLight } from '../utils/haptics';
 import AlternativesSection from '../components/AlternativesSection';
 import type { Category, PriceAssessment, Product } from '../types/product';
-import { evaluatePrice } from '../utils/evaluator';
+import { buildValuation } from '../utils/priceEstimate';
+import type { Estimate } from '../types/estimateBilling';
+import { estimateBillingEnabled, useEstimateAccount } from '../services/estimateAccount';
+import EstimatePlansModal from '../components/EstimatePlansModal';
 import { buildExpertiseReport } from '../utils/expertiseReport';
 import type { ExpertiseReport } from '../utils/expertiseReport';
 
@@ -78,31 +81,6 @@ const CONDITIONS = [
   },
 ] as const;
 type Condition = (typeof CONDITIONS)[number];
-interface Valuation {
-  assessment: PriceAssessment;
-  askingPrice: number;
-  min: number;
-  fair: number;
-  max: number;
-}
-function buildValuation(
-  product: Product,
-  askingPrice: number,
-  condition: Condition,
-): Valuation {
-  const adjusted = (value: number): number =>
-    Math.round(value * condition.factor * 100) / 100;
-  const min = adjusted(product.marketPriceMin);
-  const fair = adjusted(product.fairPrice);
-  const max = adjusted(product.marketPriceMax);
-  return {
-    askingPrice,
-    min,
-    fair,
-    max,
-    assessment: evaluatePrice(askingPrice, fair, min, max),
-  };
-}
 function useHomeStyles() {
   const { colors: COLORS } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -176,7 +154,7 @@ const ProductCard = memo(function ProductCard({
   );
 });
 
-function PriceGauge({ valuation }: { valuation: Valuation }) {
+function PriceGauge({ valuation }: { valuation: Estimate }) {
   const { COLORS, styles, VERDICTS } = useHomeStyles();
 
   const { askingPrice, min, fair, max, assessment } = valuation;
@@ -286,7 +264,13 @@ export default function HomeScreen({
   const catalogFilters = useMemo(() => ({ query: catalogQuery, category, brand: catalogBrand }), [catalogQuery, category, catalogBrand]);
   const deferredCatalog = useDeferredValue(catalogFilters);
   const catalogUpdating = deferredCatalog !== catalogFilters;
-  const [valuationPending, startValuation] = useTransition();
+  const [localValuationPending, startValuation] = useTransition();
+  const [remoteValuationPending, setRemoteValuationPending] = useState(false);
+  const valuationPending = localValuationPending || remoteValuationPending;
+  const quoteInFlight = useRef(false);
+  const formRevision = useRef(0);
+  const [plansOpen, setPlansOpen] = useState(false);
+  const estimateAccount = useEstimateAccount();
   const carouselStep = useRef(0);
   const [displayLimit, setDisplayLimit] = useState(PAGE_SIZE);
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -295,7 +279,7 @@ export default function HomeScreen({
   const [condition, setCondition] = useState<Condition>(CONDITIONS[0]);
   const [price, setPrice] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [valuation, setValuation] = useState<Valuation | null>(null);
+  const [valuation, setValuation] = useState<Estimate | null>(null);
   const [report, setReport] = useState<ExpertiseReport | null>(null);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
@@ -339,6 +323,7 @@ export default function HomeScreen({
   }, [filteredProducts, displayLimit, selectedProduct]);
 
   const resetAnalysis = useCallback(() => {
+    formRevision.current++;
     setValuation(null);
     setError(null);
   }, []);
@@ -392,14 +377,15 @@ export default function HomeScreen({
     setFaultyLoaded(false);
     setSaveFeedback(null);
     setCondition(matchedCondition);
+    formRevision.current++;
     setPrice(
       listing.price?.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) ??
         '',
     );
     setError(null);
     setValuation(
-      listing.price !== null
-        ? buildValuation(listing.product, listing.price, matchedCondition)
+      !estimateBillingEnabled && listing.price !== null
+        ? buildValuation(listing.product, listing.price, matchedCondition.id)
         : null,
     );
     carouselRef.current?.scrollTo({ x: 0, animated: false });
@@ -407,7 +393,7 @@ export default function HomeScreen({
   }
 
   function analyze() {
-    if (!selectedProduct) return;
+    if (!selectedProduct || quoteInFlight.current) return;
     if (faultyLoaded) {
       setError(
         'Arızalı kayıt için önce cihazın durumunu doğrulayın veya bir kondisyon seçin.',
@@ -434,9 +420,32 @@ export default function HomeScreen({
       setValuation(null);
       return;
     }
-    startValuation(() => setValuation(buildValuation(selectedProduct, askingPrice, condition)));
     setError(null);
     Keyboard.dismiss();
+    if (!estimateBillingEnabled) {
+      startValuation(() => setValuation(buildValuation(selectedProduct, askingPrice, condition.id)));
+      return;
+    }
+    if (estimateAccount.loading) return;
+    if (!estimateAccount.session) {
+      setPlansOpen(true);
+      return;
+    }
+    quoteInFlight.current = true;
+    const revision = formRevision.current;
+    setRemoteValuationPending(true);
+    void estimateAccount.estimate(selectedProduct.id, askingPrice, condition.id).then((result) => {
+      if (revision !== formRevision.current) return;
+      setValuation(result);
+      if (!result) setPlansOpen(true);
+    }).catch((quoteError: unknown) => {
+      if (revision === formRevision.current) {
+        setError(quoteError instanceof Error ? quoteError.message : 'Değerleme tamamlanamadı.');
+      }
+    }).finally(() => {
+      quoteInFlight.current = false;
+      setRemoteValuationPending(false);
+    });
   }
 
   async function saveCurrentListing() {
@@ -449,6 +458,7 @@ export default function HomeScreen({
         askedPrice: valuation.askingPrice,
         condition: condition.id === 'cosmetic' ? 'minor_defects' : 'clean',
         valuationCondition: condition.id,
+        ...(estimateBillingEnabled ? { estimateSnapshot: valuation } : {}),
       });
       setSaveFeedback('İlan listene eklendi.');
       Keyboard.dismiss();
@@ -474,6 +484,7 @@ export default function HomeScreen({
     setCatalogBrand('all');
     setCategory(product.category);
     setDisplayLimit(PAGE_SIZE);
+    formRevision.current++;
     setSelectedId(product.id);
     setCondition(restored);
     setPrice(
@@ -484,7 +495,7 @@ export default function HomeScreen({
     setValuation(
       item.condition === 'faulty'
         ? null
-        : buildValuation(product, item.askedPrice, restored),
+        : item.estimateSnapshot ?? buildValuation(product, item.askedPrice, restored.id),
     );
     setError(null);
     setSaveFeedback('Kaydedilen ilan yüklendi.');
@@ -851,12 +862,24 @@ export default function HomeScreen({
                     </Pressable>
                   ))}
                 </View>
-                <Text style={styles.caption}>
-                  Duruma göre adil fiyat:{' '}
-                  {money(
-                    Math.round(selectedProduct.fairPrice * condition.factor),
-                  )}
-                </Text>
+                {estimateBillingEnabled ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setPlansOpen(true)}
+                    style={({ pressed }) => [styles.condition, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.chipText}>
+                      {estimateAccount.quota?.pro ? 'Pro · Sınırsız tahmin' : estimateAccount.quota
+                        ? 'Ücretsiz hak: ' + estimateAccount.quota.freeLeft + '/5 · Ek hak: ' + estimateAccount.quota.paidLeft
+                        : 'Ayda 5 ücretsiz fiyat tahmini'}
+                    </Text>
+                    <Text style={styles.caption}>Tahmin hesabı ve paketler</Text>
+                  </Pressable>
+                ) : (
+                  <Text style={styles.caption}>
+                    Duruma göre adil fiyat: {money(Math.round(selectedProduct.fairPrice * condition.factor))}
+                  </Text>
+                )}
                 <Text style={styles.inputLabel}>
                   İlan başlığı / notun (isteğe bağlı)
                 </Text>
@@ -874,8 +897,8 @@ export default function HomeScreen({
                   accessibilityRole="button"
                   accessibilityLabel="Analiz Et & Değerlendir"
                   haptic="medium"
-                  disabled={faultyLoaded || valuationPending}
-                  accessibilityState={{ disabled: faultyLoaded || valuationPending, busy: valuationPending }}
+                  disabled={faultyLoaded || valuationPending || estimateAccount.loading}
+                  accessibilityState={{ disabled: faultyLoaded || valuationPending || estimateAccount.loading, busy: valuationPending }}
                   onPress={analyze}
                   style={({ pressed }) => [
                     styles.analyzeButton,
@@ -1018,6 +1041,7 @@ export default function HomeScreen({
             </Text>
           </View>
         </ScrollView>
+        {plansOpen && <EstimatePlansModal account={estimateAccount} onClose={() => setPlansOpen(false)} />}
         {report && (
           <ExpertiseReportModal
             report={report}

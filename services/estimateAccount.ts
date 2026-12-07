@@ -5,8 +5,9 @@ import type { Estimate, EstimateQuota, EstimateSession } from '../types/estimate
 
 import type { ValuationCondition } from '../types/savedListing';
 
-const endpoint = process.env.EXPO_PUBLIC_ESTIMATE_API_URL?.trim();
-export const estimateBillingEnabled = Platform.OS === 'android' && !!endpoint?.startsWith('https://');
+const endpoint = (Platform.OS === 'ios' ? process.env.EXPO_PUBLIC_IOS_ESTIMATE_API_URL
+  : Platform.OS === 'android' ? process.env.EXPO_PUBLIC_ESTIMATE_API_URL : undefined)?.trim();
+export const estimateBillingEnabled = !!endpoint?.startsWith('https://');
 const SESSION_KEY = 'secondcheck.estimate.session';
 
 class EstimateError extends Error {
@@ -154,7 +155,8 @@ export function useEstimateAccount() {
     },
     signOut,
     readQuota: () => withQuota({ action: 'quota' }),
-    purchase: (token: string, kind: 'credit' | 'pro') => withQuota({ action: 'purchase', token, kind }),
+    purchase: (token: string, kind: 'credit' | 'pro', store: 'play' | 'appstore' = 'play') =>
+      withQuota({ action: 'purchase', token, kind, store }),
     estimate: async (productId: string, askingPrice: number, condition: ValuationCondition) => {
       try {
         const result = await withQuota<{ quota: EstimateQuota; estimate: Estimate }>({ action: 'estimate', productId, askingPrice, condition });

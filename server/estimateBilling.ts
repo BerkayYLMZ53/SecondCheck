@@ -19,7 +19,7 @@ export function billingConfig() {
   const url = process.env.SECONDCHECK_SUPABASE_URL;
   const publicKey = process.env.SECONDCHECK_SUPABASE_ANON_KEY;
   const serviceKey = process.env.SECONDCHECK_SUPABASE_SERVICE_ROLE_KEY;
-  if (!url?.startsWith('https://') || !publicKey || !serviceKey || !process.env.SECONDCHECK_PLAY_SERVICE_ACCOUNT_JSON) {
+  if (!url?.startsWith('https://') || !publicKey || !serviceKey) {
     throw new BillingError(503, 'Tahmin servisi geçici olarak kullanılamıyor.');
   }
   return { url: url.replace(/\/$/, ''), publicKey, serviceKey };
@@ -56,8 +56,10 @@ export async function rpc<T>(name: string, body: object): Promise<T> {
 let playAuth: GoogleAuth | undefined;
 
 async function playRequest<T>(path: string, method: 'GET' | 'POST' = 'GET'): Promise<T | null> {
+  const credentials = process.env.SECONDCHECK_PLAY_SERVICE_ACCOUNT_JSON;
+  if (!credentials) throw new BillingError(503, 'Google Play satın alma doğrulaması yapılandırılmamış.');
   playAuth ??= new GoogleAuth({
-    credentials: JSON.parse(process.env.SECONDCHECK_PLAY_SERVICE_ACCOUNT_JSON ?? '{}'),
+    credentials: JSON.parse(credentials),
     scopes: ['https://www.googleapis.com/auth/androidpublisher'],
   });
   const client = await playAuth.getClient();
@@ -73,7 +75,7 @@ async function playRequest<T>(path: string, method: 'GET' | 'POST' = 'GET'): Pro
   return method === 'GET' ? response.json() as Promise<T> : null;
 }
 
-type PurchaseKind = 'credit' | 'pro';
+export type PurchaseKind = 'credit' | 'pro';
 
 interface PlayCredit {
   obfuscatedExternalAccountId?: string;
@@ -91,7 +93,7 @@ interface PlaySubscription {
   lineItems?: { productId?: string; expiryTime?: string; offerDetails?: { basePlanId?: string } }[];
 }
 
-function register(user: string, token: string, kind: PurchaseKind, eligible: boolean, finalized: boolean, expiry: string | null) {
+export function registerStorePurchase(user: string, token: string, kind: PurchaseKind, eligible: boolean, finalized: boolean, expiry: string | null) {
   return rpc<boolean>('estimate_register_purchase', {
     p_user: user, p_token: token, p_kind: kind, p_eligible: eligible, p_finalized: finalized, p_expires_at: expiry,
   });
@@ -104,7 +106,7 @@ function matchedOwner(actual: string | undefined, claimed: string | null) {
   return actual;
 }
 
-async function accountExists(user: string) {
+export async function accountExists(user: string) {
   const response = await supabase('/auth/v1/admin/users/' + user, { service: true });
   if (response.status === 404) return false;
   if (!response.ok) throw new BillingError(503, 'Hesap doğrulanamadı.');
@@ -118,7 +120,7 @@ export async function verifyPlayPurchase(claimed: string | null, token: string, 
     const purchase = await playRequest<PlayCredit>('/purchases/productsv2/tokens/' + pathToken);
     const item = purchase?.productLineItem?.[0];
     const offer = item?.productOfferDetails;
-    if (!purchase && stored && claimed) return register(claimed, token, kind, false, true, null);
+    if (!purchase && stored && claimed) return registerStorePurchase(claimed, token, kind, false, true, null);
     if (!purchase || purchase.productLineItem?.length !== 1 || item?.productId !== SINGLE_ESTIMATE_PRODUCT
         || (offer?.quantity ?? 1) !== 1) {
       throw new BillingError(409, 'Tek tahmin satın alması doğrulanamadı.');
@@ -130,7 +132,7 @@ export async function verifyPlayPurchase(claimed: string | null, token: string, 
     const consumed = offer?.consumptionState === 'CONSUMPTION_STATE_CONSUMED';
     // Commit the token before consuming it. A later sync can recover if consumption completed
     // but saving the local response or the final entitlement failed.
-    if (!await register(user, token, kind, eligible, consumed || state === 'CANCELLED', null)) {
+    if (!await registerStorePurchase(user, token, kind, eligible, consumed || state === 'CANCELLED', null)) {
       throw new BillingError(403, 'Bu satın alma başka bir SecondCheck hesabına bağlı.');
     }
     if (eligible && !consumed) {
@@ -141,13 +143,13 @@ export async function verifyPlayPurchase(claimed: string | null, token: string, 
         const current = await playRequest<PlayCredit>('/purchases/productsv2/tokens/' + pathToken);
         if (current?.productLineItem?.[0]?.productOfferDetails?.consumptionState !== 'CONSUMPTION_STATE_CONSUMED') throw error;
       }
-      await register(user, token, kind, true, true, null);
+      await registerStorePurchase(user, token, kind, true, true, null);
     }
     return eligible;
   }
 
   const purchase = await playRequest<PlaySubscription>('/purchases/subscriptionsv2/tokens/' + pathToken);
-  if (!purchase && stored && claimed) return register(claimed, token, kind, false, true, null);
+  if (!purchase && stored && claimed) return registerStorePurchase(claimed, token, kind, false, true, null);
   if (!purchase) throw new BillingError(409, 'Pro aboneliği doğrulanamadı.');
   const user = matchedOwner(purchase.externalAccountIdentifiers?.obfuscatedExternalAccountId, claimed);
   if (!claimed && !await accountExists(user)) return false;
@@ -156,7 +158,7 @@ export async function verifyPlayPurchase(claimed: string | null, token: string, 
   const expires = item.expiryTime && Number.isFinite(Date.parse(item.expiryTime)) ? item.expiryTime : null;
   const eligible = activeSubscription.has(purchase.subscriptionState ?? '') && !!expires && Date.parse(expires) > Date.now();
   const acknowledged = purchase.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED';
-  if (!await register(user, token, kind, eligible, acknowledged, expires)) {
+  if (!await registerStorePurchase(user, token, kind, eligible, acknowledged, expires)) {
     throw new BillingError(403, 'Bu satın alma başka bir SecondCheck hesabına bağlı.');
   }
   if (eligible && !acknowledged) {
@@ -167,12 +169,12 @@ export async function verifyPlayPurchase(claimed: string | null, token: string, 
       const current = await playRequest<PlaySubscription>('/purchases/subscriptionsv2/tokens/' + pathToken);
       if (current?.acknowledgementState !== 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED') throw error;
     }
-    await register(user, token, kind, true, true, expires);
+    await registerStorePurchase(user, token, kind, true, true, expires);
   }
   return eligible;
 }
 
-export async function syncPurchases(user: string) {
+export async function listStorePurchases(user: string) {
   const filter = new URLSearchParams({
     select: 'token,kind',
     user_id: 'eq.' + user,
@@ -180,6 +182,5 @@ export async function syncPurchases(user: string) {
   });
   const result = await supabase('/rest/v1/estimate_store_purchases?' + filter, { service: true });
   if (!result.ok) throw new BillingError(503, 'Satın alma kayıtları alınamadı.');
-  const purchases: { token: string; kind: PurchaseKind }[] = await result.json();
-  await Promise.all(purchases.map(({ token, kind }) => verifyPlayPurchase(user, token, kind, true)));
+  return result.json() as Promise<{ token: string; kind: PurchaseKind }[]>;
 }

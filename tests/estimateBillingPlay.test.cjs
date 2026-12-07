@@ -109,7 +109,10 @@ test('estimate endpoint authenticates users and validates input before touching 
     }
     assert.fail('Unexpected endpoint: ' + url);
   };
-  const load = loader({ fetch, AbortSignal, URLSearchParams, process: { env } }, { 'google-auth-library': { GoogleAuth: TestGoogleAuth } });
+  const load = loader({ fetch, AbortSignal, URLSearchParams, process: { env } }, {
+    'google-auth-library': { GoogleAuth: TestGoogleAuth },
+    '@apple/app-store-server-library': {},
+  });
   const api = load(path.join(__dirname, '../api/estimates.ts')).default;
   const { PRODUCTS_DATABASE } = load(path.join(__dirname, '../data/devices.ts'));
   const product = PRODUCTS_DATABASE.find((entry) => entry.fairPrice > 0);

@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "SecondCheck",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "slug": "secondcheck",
     "icon": "./assets/icon.png",
     "web": {
@@ -57,6 +57,8 @@
         }
       ],
       "expo-sharing",
+      "expo-iap",
+      "expo-secure-store",
       [
         "expo-media-library",
         {

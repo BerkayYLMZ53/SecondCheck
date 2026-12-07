@@ -3,7 +3,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-module.exports = function createLoader(globals = {}) {
+module.exports = function createLoader(globals = {}, externalModules = {}) {
   const cache = new Map();
   function load(file) {
     if (cache.has(file)) return cache.get(file);
@@ -22,7 +22,7 @@ module.exports = function createLoader(globals = {}) {
       exports: module.exports,
       URL, Request, Response, TextDecoder, AbortController, setTimeout, clearTimeout,
       ...globals,
-      require: (name) => load(path.resolve(path.dirname(file), name.endsWith('.json') ? name : `${name}.ts`)),
+      require: (name) => Object.hasOwn(externalModules, name) ? externalModules[name] : load(path.resolve(path.dirname(file), name.endsWith('.json') ? name : `${name}.ts`)),
     }, { filename: file });
     cache.set(file, module.exports);
     return module.exports;

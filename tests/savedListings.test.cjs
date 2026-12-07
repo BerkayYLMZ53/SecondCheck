@@ -133,3 +133,17 @@ test('bargains, expensive listings and exact fair value retain signed deltas', (
     0,
   );
 });
+
+test('a paid estimate preserves the original result without repricing the saved listing', () => {
+  const estimateSnapshot = { askingPrice: input.askedPrice, min: 1100, fair: 1200, max: 1300,
+    assessment: { status: 'overpriced', deltaPercentage: 108, adviceText: 'Pazarlık yapın.' } };
+  const saved = createSavedListing({ ...input, estimateSnapshot }, []);
+  const [restored] = decodeSavedListings(JSON.stringify([saved])).items;
+  assert.equal(savedPriceDetails(restored, product).fairPrice, 1200);
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.estimateSnapshot)), estimateSnapshot);
+
+  const malformed = { ...saved, estimateSnapshot: { ...estimateSnapshot, askingPrice: 0 } };
+  const decoded = decodeSavedListings(JSON.stringify([malformed]));
+  assert.equal(decoded.skipped, 0);
+  assert.equal(decoded.items[0].estimateSnapshot, undefined);
+});

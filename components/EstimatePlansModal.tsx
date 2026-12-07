@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Button, Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Button, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemedStyles, type ThemeColors } from '../context/ThemeContext';
 import type { EstimateAccount } from '../services/estimateAccount';
-import EstimatePlayProducts from './EstimatePlayProducts';
+import EstimateStoreProducts from './EstimateStoreProducts';
 
 interface Props {
   account: EstimateAccount;
@@ -32,7 +32,8 @@ export default function EstimatePlansModal({ account, onClose }: Props) {
   }
 
   function confirmDelete() {
-    Alert.alert('Hesap silinsin mi?', 'Tahmin geçmişiniz ve kalan haklarınız silinir. Etkin bir Pro aboneliğiniz varsa Google Play’den ayrıca iptal edin.', [
+    const store = Platform.OS === 'ios' ? 'App Store’dan' : 'Google Play’den';
+    Alert.alert('Hesap silinsin mi?', 'Tahmin geçmişiniz ve kalan haklarınız silinir. Etkin bir Pro aboneliğiniz varsa ' + store + ' ayrıca iptal edin.', [
       { text: 'Vazgeç', style: 'cancel' },
       { text: 'Hesabı sil', style: 'destructive', onPress: () => {
         void run(async () => {
@@ -60,7 +61,7 @@ export default function EstimatePlansModal({ account, onClose }: Props) {
             {'\n'}Tek tahmin bakiyesi: {account.quota.paidLeft}
             {'\n'}Ücretsiz haklar {new Date(account.quota.resetsAt).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' })} tarihinde yenilenir.
           </Text>}
-          <EstimatePlayProducts account={account} report={setMessage} />
+          <EstimateStoreProducts account={account} report={setMessage} />
           <Button title="Oturumu kapat" disabled={busy} onPress={() => {
             void run(async () => { await account.signOut(); setCodeSent(false); setCode(''); });
           }} />

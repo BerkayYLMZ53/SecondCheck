@@ -107,6 +107,8 @@
     "updates": {
       "url": "https://u.expo.dev/024b1764-6370-4d9b-8b8a-35a980f78101"
     },
-    "ios": {}
+    "ios": {
+      "bundleIdentifier": "com.secondcheck.app"
+    }
   }
 }

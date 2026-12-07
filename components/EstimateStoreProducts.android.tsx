@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Linking, Text } from 'react-native';
 import { getAvailablePurchases, isUserCancelledError, useIAP, type Purchase } from 'expo-iap';
-import type { EstimatePlayProductsProps } from './EstimatePlayProducts';
+import type { EstimateStoreProductsProps } from './EstimateStoreProducts';
 import { MONTHLY_PRO_PRODUCT, SINGLE_ESTIMATE_PRODUCT } from '../types/estimateBilling';
 import { useTheme } from '../context/ThemeContext';
 
 const playSubscriptions = 'https://play.google.com/store/account/subscriptions?package=com.secondcheck.app';
 
-export default function EstimatePlayProducts({ account, report }: EstimatePlayProductsProps) {
+export default function EstimateStoreProducts({ account, report }: EstimateStoreProductsProps) {
   const { colors } = useTheme();
   const userId = account.session?.userId;
   const processing = useRef(new Set<string>());

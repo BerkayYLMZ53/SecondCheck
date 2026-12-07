@@ -1,5 +1,6 @@
+import { APPLE_PURCHASE_PREFIX, refreshApplePurchase, verifyApplePurchase } from '../server/estimateAppleBilling';
 import { getProductById } from '../data/devices';
-import { BillingError, billingConfig, rpc, supabase, syncPurchases, verifyPlayPurchase } from '../server/estimateBilling';
+import { BillingError, billingConfig, rpc, supabase, listStorePurchases, verifyPlayPurchase } from '../server/estimateBilling';
 import { ListingFetchError, readLimitedText } from '../server/listingMetadata';
 import type { Estimate, EstimateQuota, EstimateSession } from '../types/estimateBilling';
 import { buildValuation } from '../utils/priceEstimate';
@@ -64,6 +65,13 @@ function estimateInput(body: Record<string, unknown>) {
   return { product, cents, condition } as const;
 }
 
+async function syncPurchases(user: string) {
+  const purchases = await listStorePurchases(user);
+  await Promise.all(purchases.map(({ token, kind }) => token.startsWith(APPLE_PURCHASE_PREFIX)
+    ? refreshApplePurchase(user, token, kind)
+    : verifyPlayPurchase(user, token, kind, true)));
+}
+
 async function handler(request: Request) {
   if (request.method !== 'POST') return json({ error: 'Yalnızca POST kullanılabilir.' }, 405);
   try {
@@ -104,12 +112,16 @@ async function handler(request: Request) {
       return json({ deleted: true });
     }
     if (body.action === 'purchase') {
-      const { token, kind } = body;
-      if (typeof token !== 'string' || token.length < 10 || token.length > 2048 || (kind !== 'credit' && kind !== 'pro')) {
+      const { token, kind, store = 'play' } = body;
+      if (typeof token !== 'string' || !token || token.length > 2048
+          || (kind !== 'credit' && kind !== 'pro') || (store !== 'play' && store !== 'appstore')
+          || (store === 'play' && (token.length < 10 || token.startsWith(APPLE_PURCHASE_PREFIX)))) {
         throw new BillingError(400, 'Satın alma bilgileri geçersiz.');
       }
-      const active = await verifyPlayPurchase(user, token, kind);
-      if (!active) throw new BillingError(409, 'Google Play ödemesi henüz etkin değil.');
+      const active = store === 'appstore'
+        ? await verifyApplePurchase(user, token, kind)
+        : await verifyPlayPurchase(user, token, kind);
+      if (!active) throw new BillingError(409, 'Satın alma henüz etkin değil.');
       return json({ quota: await rpc<EstimateQuota>('estimate_billing_quota', { p_user: user }) });
     }
     if (body.action === 'quota') {
